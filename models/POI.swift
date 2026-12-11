@@ -1,3 +1,4 @@
+
 import Foundation
 import CoreLocation
 
@@ -6,7 +7,7 @@ struct GeoJSONResponse: Decodable {
     let features: [ChargingFeature]
 }
 
-struct ChargingFeature: Decodable, Identifiable {
+struct ChargingFeature: Codable, Identifiable {
     let id: Int
     let geometry: Geometry
     let properties: POIProperties
@@ -31,13 +32,14 @@ struct ChargingFeature: Decodable, Identifiable {
     }
 }
 
-struct Geometry: Decodable {
+struct Geometry: Codable {
     let type: String
     let coordinates: [Double]
 }
 
-struct POIProperties: Decodable {
+struct POIProperties: Codable {
     let adresse: String?
     let betreiber: String?
     let ladepunkt: String?
 }
+

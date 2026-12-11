@@ -15,7 +15,14 @@
       "kind": "group",
       "path": "models",
       "children": [
-        { "kind": "folder", "path": "MyApp", "target-membership": [ "Untitled Project 3" ] },
+        {
+          "kind": "group",
+          "path": "services",
+          "children": [
+            { "kind": "folder", "path": "MyApp", "target-membership": [ "Untitled Project 3" ] },
+            { "path": "APIService.swift", "target-membership": [ "Untitled Project 3/compile-sources" ] },
+          ],
+        },
         { "path": "POI.swift", "target-membership": [ "Untitled Project 3/compile-sources" ] },
       ],
     }, {
@@ -44,6 +51,7 @@
         "ENABLE_PREVIEWS": "YES",
         "ENABLE_USER_SELECTED_FILES": "readonly",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "We use your location to show nearby charging stations and calculate distances.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
