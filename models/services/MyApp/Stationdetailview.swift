@@ -1,12 +1,12 @@
-
-
 import SwiftUI
 import MapKit
+import CoreLocation
 
 struct StationDetailView: View {
 
     let station: ChargingFeature
 
+    @EnvironmentObject private var locationManager: LocationManager
     @Environment(\.openURL) private var openURL
 
     // MARK: - Station Coordinate
@@ -30,64 +30,35 @@ struct StationDetailView: View {
     // MARK: - Main View
 
     var body: some View {
-
         ScrollView {
-
             VStack(alignment: .leading, spacing: 20) {
 
-                // MARK: - Station Information
-
                 GroupBox("Charging Station") {
-
                     VStack(alignment: .leading, spacing: 14) {
-
-                        detailRow(
-                            title: "Address",
-                            value: station.address
-                        )
-
-                        detailRow(
-                            title: "Operator",
-                            value: station.operatorName
-                        )
-
-                        detailRow(
-                            title: "Charging ID",
-                            value: station.chargingID
-                        )
+                        detailRow(title: "Address", value: station.address)
+                        detailRow(title: "Operator", value: station.operatorName)
+                        detailRow(title: "Charging ID", value: station.chargingID)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-
-                // MARK: - Coordinates
 
                 GroupBox("Location") {
-
                     VStack(alignment: .leading, spacing: 14) {
-
                         detailRow(
                             title: "Latitude",
-                            value: String(
-                                format: "%.6f",
-                                stationCoordinate.latitude
-                            )
+                            value: String(format: "%.6f", stationCoordinate.latitude)
                         )
-
                         detailRow(
                             title: "Longitude",
-                            value: String(
-                                format: "%.6f",
-                                stationCoordinate.longitude
-                            )
+                            value: String(format: "%.6f", stationCoordinate.longitude)
                         )
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                // MARK: - Custom Map Annotation
+                // MARK: - Map
 
-                GroupBox("Station Location on Map") {
-
+                GroupBox("Station and Your Location") {
                     Map(initialPosition: .region(mapRegion)) {
 
                         Annotation(
@@ -95,14 +66,11 @@ struct StationDetailView: View {
                             coordinate: stationCoordinate,
                             anchor: .bottom
                         ) {
-
                             VStack(spacing: 0) {
-
                                 VStack(alignment: .leading, spacing: 6) {
-
                                     Label(
                                         station.address,
-                                        systemImage: "bolt .plug.fill"
+                                        systemImage: "bolt.fill"
                                     )
                                     .font(.headline)
                                     .foregroundStyle(.primary)
@@ -133,6 +101,9 @@ struct StationDetailView: View {
                                     .offset(y: -2)
                             }
                         }
+
+                        // User's current location
+                        UserAnnotation()
                     }
                     .mapStyle(.standard)
                     .frame(height: 320)
@@ -144,7 +115,6 @@ struct StationDetailView: View {
                 // MARK: - Directions
 
                 Button {
-
                     let latitude = stationCoordinate.latitude
                     let longitude = stationCoordinate.longitude
 
@@ -153,9 +123,7 @@ struct StationDetailView: View {
                     ) {
                         openURL(url)
                     }
-
                 } label: {
-
                     Label(
                         "Open in Apple Maps",
                         systemImage: "map.fill"
@@ -169,6 +137,9 @@ struct StationDetailView: View {
         }
         .navigationTitle("Station Details")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            locationManager.requestPermission()
+        }
     }
 
     // MARK: - Detail Row
@@ -177,9 +148,7 @@ struct StationDetailView: View {
         title: String,
         value: String
     ) -> some View {
-
         HStack(alignment: .top) {
-
             Text(title)
                 .foregroundStyle(.secondary)
 

@@ -30,10 +30,8 @@ final class FavoritesManager: ObservableObject {
     // MARK: - Save Favorites
 
     private func saveFavorites() {
-        let ids = Array(favoriteIDs)
-
         UserDefaults.standard.set(
-            ids,
+            Array(favoriteIDs),
             forKey: storageKey
         )
     }
@@ -44,23 +42,46 @@ final class FavoritesManager: ObservableObject {
         favoriteIDs.contains(station.id)
     }
 
+    // MARK: - Add Favorite
+
+    func addFavorite(_ station: ChargingFeature) {
+        guard !favoriteIDs.contains(station.id) else {
+            return
+        }
+
+        favoriteIDs.insert(station.id)
+        saveFavorites()
+    }
+
     // MARK: - Toggle Favorite
 
     func toggleFavorite(_ station: ChargingFeature) {
-
-        if favoriteIDs.contains(station.id) {
-            favoriteIDs.remove(station.id)
+        if isFavorite(station) {
+            removeFavorite(station)
         } else {
-            favoriteIDs.insert(station.id)
+            addFavorite(station)
         }
-
-        saveFavorites()
     }
 
     // MARK: - Remove Favorite
 
     func removeFavorite(_ station: ChargingFeature) {
+        guard favoriteIDs.contains(station.id) else {
+            return
+        }
+
         favoriteIDs.remove(station.id)
+        saveFavorites()
+    }
+
+    // MARK: - Remove by ID
+
+    func removeFavorite(id: Int) {
+        guard favoriteIDs.contains(id) else {
+            return
+        }
+
+        favoriteIDs.remove(id)
         saveFavorites()
     }
 }

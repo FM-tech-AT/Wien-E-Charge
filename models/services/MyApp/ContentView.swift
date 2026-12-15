@@ -1,4 +1,3 @@
-
 import SwiftUI
 import CoreLocation
 
@@ -11,16 +10,19 @@ struct ContentView: View {
     @State private var errorMessage: String?
     @State private var searchText = ""
 
+    // MARK: - Managers
+
     @StateObject private var locationManager = LocationManager()
     @StateObject private var favoritesManager = FavoritesManager()
 
     private let apiService = APIService()
 
-    // MARK: - Filter and Sort Charging Stations
+    // MARK: - Filtered Stations
 
     private var filteredStations: [ChargingFeature] {
 
         let filtered = stations.filter { station in
+
             guard !searchText.isEmpty else {
                 return true
             }
@@ -30,6 +32,7 @@ struct ContentView: View {
                    station.chargingID.localizedCaseInsensitiveContains(searchText)
         }
 
+        // Sort by distance when user location is available
         guard let userLocation = locationManager.userLocation else {
             return filtered
         }
@@ -54,31 +57,7 @@ struct ContentView: View {
     // MARK: - Favorite Stations
 
     private var favoriteStations: [ChargingFeature] {
-        stations.filter { station in
-            favoritesManager.isFavorite(station)
-        }
-    }
-
-    // MARK: - Calculate Distance
-
-    private func distanceText(for station: ChargingFeature) -> String {
-
-        guard let userLocation = locationManager.userLocation else {
-            return "Waiting for location..."
-        }
-
-        let stationLocation = CLLocation(
-            latitude: station.coordinate.latitude,
-            longitude: station.coordinate.longitude
-        )
-
-        let distance = userLocation.distance(from: stationLocation)
-
-        if distance < 1000 {
-            return String(format: "%.0f m away", distance)
-        } else {
-            return String(format: "%.2f km away", distance / 1000)
-        }
+        stations.filter { favoritesManager.isFavorite($0) }
     }
 
     // MARK: - Main View
@@ -87,15 +66,18 @@ struct ContentView: View {
 
         TabView {
 
-            // MARK: Charging Stations Tab
+            // MARK: - Stations Tab
 
             NavigationStack {
                 Group {
 
                     if isLoading && stations.isEmpty {
+
                         ProgressView("Loading charging stations...")
 
-                    } else if let errorMessage = errorMessage {
+                    } else if let errorMessage = errorMessage,
+                              stations.isEmpty {
+
                         ContentUnavailableView(
                             "Unable to Load Data",
                             systemImage: "wifi.exclamationmark",
@@ -103,18 +85,22 @@ struct ContentView: View {
                         )
 
                     } else if stations.isEmpty {
+
                         ContentUnavailableView(
                             "No Charging Stations",
                             systemImage: "ev.plug"
                         )
 
                     } else if filteredStations.isEmpty {
+
                         ContentUnavailableView.search(text: searchText)
 
                     } else {
+
                         List(filteredStations) { station in
                             stationRow(station)
                         }
+                        .listStyle(.insetGrouped)
                     }
                 }
                 .navigationTitle("Vienna Charging")
@@ -139,24 +125,28 @@ struct ContentView: View {
                 Label("Stations", systemImage: "ev.plug")
             }
 
-            // MARK: Favorites Tab
+            // MARK: - Favorites Tab
 
             NavigationStack {
+
                 Group {
 
                     if favoriteStations.isEmpty {
+
                         ContentUnavailableView(
                             "No Favorites Yet",
                             systemImage: "heart",
                             description: Text(
-                                "Tap the heart next to a charging station to save it here."
+                                "Add charging stations using the heart button."
                             )
                         )
 
                     } else {
+
                         List(favoriteStations) { station in
                             stationRow(station)
                         }
+                        .listStyle(.insetGrouped)
                     }
                 }
                 .navigationTitle("Favorites")
@@ -166,17 +156,24 @@ struct ContentView: View {
             }
         }
 
-        // MARK: Initial Loading and Location Permission
+        // IMPORTANT:
+        // Make both managers available to child views.
+        .environmentObject(locationManager)
+        .environmentObject(favoritesManager)
+
+        // MARK: - Initial Loading
 
         .task {
-            await loadStations()
             locationManager.requestPermission()
+            await loadStations()
         }
     }
 
-    // MARK: - Charging Station Row
+    // MARK: - Station Row
 
-    private func stationRow(_ station: ChargingFeature) -> some View {
+    private func stationRow(
+        _ station: ChargingFeature
+    ) -> some View {
 
         HStack(spacing: 10) {
 
@@ -184,10 +181,11 @@ struct ContentView: View {
                 StationDetailView(station: station)
             } label: {
 
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 5) {
 
                     Text(station.address)
                         .font(.headline)
+                        .foregroundStyle(.primary)
 
                     Text(station.operatorName)
                         .font(.subheadline)
@@ -197,45 +195,68 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    Label(
-                        distanceText(for: station),
-                        systemImage: "location"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.green)
+                    if let distance = distanceText(for: station) {
+
+                        Label(
+                            distance,
+                            systemImage: "location.fill"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                    }
                 }
                 .padding(.vertical, 5)
             }
+
+            Spacer()
 
             // Favorite Button
 
             Button {
                 favoritesManager.toggleFavorite(station)
             } label: {
+
                 Image(
                     systemName: favoritesManager.isFavorite(station)
                     ? "heart.fill"
                     : "heart"
                 )
-                .font(.title3)
                 .foregroundStyle(
                     favoritesManager.isFavorite(station)
                     ? .red
                     : .secondary
                 )
-                .frame(width: 40, height: 44)
-                .contentShape(Rectangle())
+                .font(.title3)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(
-                favoritesManager.isFavorite(station)
-                ? "Remove from favorites"
-                : "Add to favorites"
-            )
         }
     }
 
-    // MARK: - Load Charging Stations
+    // MARK: - Distance Calculation
+
+    private func distanceText(
+        for station: ChargingFeature
+    ) -> String? {
+
+        guard let userLocation = locationManager.userLocation else {
+            return nil
+        }
+
+        let stationLocation = CLLocation(
+            latitude: station.coordinate.latitude,
+            longitude: station.coordinate.longitude
+        )
+
+        let distance = userLocation.distance(from: stationLocation)
+
+        if distance < 1000 {
+            return String(format: "%.0f m away", distance)
+        } else {
+            return String(format: "%.2f km away", distance / 1000)
+        }
+    }
+
+    // MARK: - Load Stations
 
     @MainActor
     private func loadStations() async {
@@ -252,4 +273,3 @@ struct ContentView: View {
         isLoading = false
     }
 }
-

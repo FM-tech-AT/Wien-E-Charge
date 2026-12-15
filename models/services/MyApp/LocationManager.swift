@@ -14,7 +14,6 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
 
     @Published var userLocation: CLLocation?
     @Published var authorizationStatus: CLAuthorizationStatus
-
     @Published var locationError: String?
 
     // MARK: - Initializer
@@ -29,10 +28,9 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         locationManager.distanceFilter = 10
     }
 
-    // MARK: - Request Location Permission
+    // MARK: - Request Permission
 
     func requestPermission() {
-
         switch locationManager.authorizationStatus {
 
         case .notDetermined:
@@ -55,17 +53,12 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     // MARK: - Start Location Updates
 
     func startUpdatingLocation() {
-
         guard authorizationStatus == .authorizedWhenInUse ||
               authorizationStatus == .authorizedAlways else {
             return
         }
 
-        guard CLLocationManager.locationServicesEnabled() else {
-            locationError = "Location Services are disabled."
-            return
-        }
-
+        locationError = nil
         locationManager.startUpdatingLocation()
     }
 
@@ -80,7 +73,6 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     func locationManagerDidChangeAuthorization(
         _ manager: CLLocationManager
     ) {
-
         authorizationStatus = manager.authorizationStatus
 
         switch authorizationStatus {
@@ -90,9 +82,11 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
             startUpdatingLocation()
 
         case .denied:
+            stopUpdatingLocation()
             locationError = "Location permission denied."
 
         case .restricted:
+            stopUpdatingLocation()
             locationError = "Location access is restricted."
 
         case .notDetermined:
@@ -109,7 +103,6 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         _ manager: CLLocationManager,
         didUpdateLocations locations: [CLLocation]
     ) {
-
         guard let latestLocation = locations.last else {
             return
         }
@@ -124,9 +117,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         _ manager: CLLocationManager,
         didFailWithError error: Error
     ) {
-
         locationError = error.localizedDescription
-
         print("Location error: \(error.localizedDescription)")
     }
 }
