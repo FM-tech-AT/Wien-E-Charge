@@ -12,6 +12,7 @@ struct ContentView: View {
     @State private var searchText = ""
 
     @StateObject private var locationManager = LocationManager()
+    @StateObject private var favoritesManager = FavoritesManager()
 
     private let apiService = APIService()
 
@@ -19,9 +20,7 @@ struct ContentView: View {
 
     private var filteredStations: [ChargingFeature] {
 
-        // First, filter stations based on search text
         let filtered = stations.filter { station in
-
             guard !searchText.isEmpty else {
                 return true
             }
@@ -31,12 +30,10 @@ struct ContentView: View {
                    station.chargingID.localizedCaseInsensitiveContains(searchText)
         }
 
-        // If user location is not available, keep original order
         guard let userLocation = locationManager.userLocation else {
             return filtered
         }
 
-        // Sort stations by distance from user
         return filtered.sorted { first, second in
 
             let firstLocation = CLLocation(
@@ -49,10 +46,16 @@ struct ContentView: View {
                 longitude: second.coordinate.longitude
             )
 
-            let firstDistance = userLocation.distance(from: firstLocation)
-            let secondDistance = userLocation.distance(from: secondLocation)
+            return userLocation.distance(from: firstLocation) <
+                   userLocation.distance(from: secondLocation)
+        }
+    }
 
-            return firstDistance < secondDistance
+    // MARK: - Favorite Stations
+
+    private var favoriteStations: [ChargingFeature] {
+        stations.filter { station in
+            favoritesManager.isFavorite(station)
         }
     }
 
@@ -82,107 +85,153 @@ struct ContentView: View {
 
     var body: some View {
 
-        NavigationStack {
+        TabView {
 
-            Group {
+            // MARK: Charging Stations Tab
 
-                if isLoading && stations.isEmpty {
+            NavigationStack {
+                Group {
 
-                    ProgressView("Loading charging stations...")
+                    if isLoading && stations.isEmpty {
+                        ProgressView("Loading charging stations...")
 
-                } else if let errorMessage = errorMessage {
+                    } else if let errorMessage = errorMessage {
+                        ContentUnavailableView(
+                            "Unable to Load Data",
+                            systemImage: "wifi.exclamationmark",
+                            description: Text(errorMessage)
+                        )
 
-                    ContentUnavailableView(
-                        "Unable to Load Data",
-                        systemImage: "wifi.exclamationmark",
-                        description: Text(errorMessage)
-                    )
+                    } else if stations.isEmpty {
+                        ContentUnavailableView(
+                            "No Charging Stations",
+                            systemImage: "ev.plug"
+                        )
 
-                } else if stations.isEmpty {
+                    } else if filteredStations.isEmpty {
+                        ContentUnavailableView.search(text: searchText)
 
-                    ContentUnavailableView(
-                        "No Charging Stations",
-                        systemImage: "ev.plug"
-                    )
-
-                } else if filteredStations.isEmpty {
-
-                    ContentUnavailableView.search(text: searchText)
-
-                } else {
-
-                    List(filteredStations) { station in
-
-                        NavigationLink {
-
-                            StationDetailView(station: station)
-
-                        } label: {
-
-                            VStack(alignment: .leading, spacing: 6) {
-
-                                Text(station.address)
-                                    .font(.headline)
-
-                                Text(station.operatorName)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-
-                                Text("ID: \(station.chargingID)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-
-                                Label(
-                                    distanceText(for: station),
-                                    systemImage: "location"
-                                )
-                                .font(.caption)
-                                .foregroundStyle(.green)
+                    } else {
+                        List(filteredStations) { station in
+                            stationRow(station)
+                        }
+                    }
+                }
+                .navigationTitle("Vienna Charging")
+                .searchable(
+                    text: $searchText,
+                    prompt: "Address, operator or ID"
+                )
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            Task {
+                                await loadStations()
                             }
-                            .padding(.vertical, 5)
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
                         }
+                        .disabled(isLoading)
                     }
                 }
             }
+            .tabItem {
+                Label("Stations", systemImage: "ev.plug")
+            }
 
-            // MARK: - Navigation Title
+            // MARK: Favorites Tab
 
-            .navigationTitle("Vienna Charging")
+            NavigationStack {
+                Group {
 
-            // MARK: - Search
+                    if favoriteStations.isEmpty {
+                        ContentUnavailableView(
+                            "No Favorites Yet",
+                            systemImage: "heart",
+                            description: Text(
+                                "Tap the heart next to a charging station to save it here."
+                            )
+                        )
 
-            .searchable(
-                text: $searchText,
-                prompt: "Address, operator or ID"
+                    } else {
+                        List(favoriteStations) { station in
+                            stationRow(station)
+                        }
+                    }
+                }
+                .navigationTitle("Favorites")
+            }
+            .tabItem {
+                Label("Favorites", systemImage: "heart.fill")
+            }
+        }
+
+        // MARK: Initial Loading and Location Permission
+
+        .task {
+            await loadStations()
+            locationManager.requestPermission()
+        }
+    }
+
+    // MARK: - Charging Station Row
+
+    private func stationRow(_ station: ChargingFeature) -> some View {
+
+        HStack(spacing: 10) {
+
+            NavigationLink {
+                StationDetailView(station: station)
+            } label: {
+
+                VStack(alignment: .leading, spacing: 6) {
+
+                    Text(station.address)
+                        .font(.headline)
+
+                    Text(station.operatorName)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    Text("ID: \(station.chargingID)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Label(
+                        distanceText(for: station),
+                        systemImage: "location"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.green)
+                }
+                .padding(.vertical, 5)
+            }
+
+            // Favorite Button
+
+            Button {
+                favoritesManager.toggleFavorite(station)
+            } label: {
+                Image(
+                    systemName: favoritesManager.isFavorite(station)
+                    ? "heart.fill"
+                    : "heart"
+                )
+                .font(.title3)
+                .foregroundStyle(
+                    favoritesManager.isFavorite(station)
+                    ? .red
+                    : .secondary
+                )
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                favoritesManager.isFavorite(station)
+                ? "Remove from favorites"
+                : "Add to favorites"
             )
-
-            // MARK: - Refresh Button
-
-            .toolbar {
-
-                ToolbarItem(placement: .topBarTrailing) {
-
-                    Button {
-
-                        Task {
-                            await loadStations()
-                        }
-
-                    } label: {
-
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .disabled(isLoading)
-                }
-            }
-
-            // MARK: - Initial Loading and Location Permission
-
-            .task {
-
-                await loadStations()
-                locationManager.requestPermission()
-            }
         }
     }
 
@@ -195,11 +244,8 @@ struct ContentView: View {
         errorMessage = nil
 
         do {
-
             stations = try await apiService.fetchChargingStations()
-
         } catch {
-
             errorMessage = error.localizedDescription
         }
 

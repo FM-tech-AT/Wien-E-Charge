@@ -1,4 +1,5 @@
 
+
 import SwiftUI
 import MapKit
 
@@ -6,9 +7,15 @@ struct StationDetailView: View {
 
     let station: ChargingFeature
 
+    @Environment(\.openURL) private var openURL
+
+    // MARK: - Station Coordinate
+
     private var stationCoordinate: CLLocationCoordinate2D {
         station.coordinate
     }
+
+    // MARK: - Map Region
 
     private var mapRegion: MKCoordinateRegion {
         MKCoordinateRegion(
@@ -19,6 +26,8 @@ struct StationDetailView: View {
             )
         )
     }
+
+    // MARK: - Main View
 
     var body: some View {
 
@@ -50,7 +59,7 @@ struct StationDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                // MARK: - Location Information
+                // MARK: - Coordinates
 
                 GroupBox("Location") {
 
@@ -75,21 +84,58 @@ struct StationDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                // MARK: - Map
+                // MARK: - Custom Map Annotation
 
                 GroupBox("Station Location on Map") {
 
-                    Map(
-                        initialPosition: .region(mapRegion)
-                    ) {
+                    Map(initialPosition: .region(mapRegion)) {
 
-                        Marker(
+                        Annotation(
                             station.address,
-                            coordinate: stationCoordinate
-                        )
-                        .tint(.green)
+                            coordinate: stationCoordinate,
+                            anchor: .bottom
+                        ) {
+
+                            VStack(spacing: 0) {
+
+                                VStack(alignment: .leading, spacing: 6) {
+
+                                    Label(
+                                        station.address,
+                                        systemImage: "bolt .plug.fill"
+                                    )
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+
+                                    Text(station.operatorName)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+
+                                    Text("ID: \(station.chargingID)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(12)
+                                .background(.white)
+                                .clipShape(
+                                    RoundedRectangle(cornerRadius: 12)
+                                )
+                                .shadow(
+                                    color: .black.opacity(0.2),
+                                    radius: 5,
+                                    y: 3
+                                )
+
+                                Image(systemName: "triangle.fill")
+                                    .font(.system(size: 12))
+                                    .rotationEffect(.degrees(180))
+                                    .foregroundStyle(.white)
+                                    .offset(y: -2)
+                            }
+                        }
                     }
-                    .frame(height: 280)
+                    .mapStyle(.standard)
+                    .frame(height: 320)
                     .clipShape(
                         RoundedRectangle(cornerRadius: 12)
                     )
@@ -99,20 +145,14 @@ struct StationDetailView: View {
 
                 Button {
 
-                    let mapItem = MKMapItem(
-                        placemark: MKPlacemark(
-                            coordinate: stationCoordinate
-                        )
-                    )
+                    let latitude = stationCoordinate.latitude
+                    let longitude = stationCoordinate.longitude
 
-                    mapItem.name = station.address
-
-                    mapItem.openInMaps(
-                        launchOptions: [
-                            MKLaunchOptionsDirectionsModeKey:
-                                MKLaunchOptionsDirectionsModeDriving
-                        ]
-                    )
+                    if let url = URL(
+                        string: "https://maps.apple.com/?daddr=\(latitude),\(longitude)&dirflg=d"
+                    ) {
+                        openURL(url)
+                    }
 
                 } label: {
 
@@ -151,4 +191,3 @@ struct StationDetailView: View {
         }
     }
 }
-
