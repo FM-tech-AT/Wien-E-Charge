@@ -24,6 +24,7 @@
           ],
         },
         { "path": "POI.swift", "target-membership": [ "Untitled Project 3/compile-sources" ] },
+        { "path": "ChargingStationsMapView.swift", "target-membership": [ "Untitled Project 3/compile-sources" ] },
       ],
     }, {
       "kind": "group",

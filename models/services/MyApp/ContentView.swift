@@ -1,3 +1,4 @@
+
 import SwiftUI
 import CoreLocation
 
@@ -33,6 +34,7 @@ struct ContentView: View {
         }
 
         // Sort by distance when user location is available
+
         guard let userLocation = locationManager.userLocation else {
             return filtered
         }
@@ -69,6 +71,7 @@ struct ContentView: View {
             // MARK: - Stations Tab
 
             NavigationStack {
+
                 Group {
 
                     if isLoading && stations.isEmpty {
@@ -93,7 +96,9 @@ struct ContentView: View {
 
                     } else if filteredStations.isEmpty {
 
-                        ContentUnavailableView.search(text: searchText)
+                        ContentUnavailableView.search(
+                            text: searchText
+                        )
 
                     } else {
 
@@ -109,7 +114,9 @@ struct ContentView: View {
                     prompt: "Address, operator or ID"
                 )
                 .toolbar {
+
                     ToolbarItem(placement: .topBarTrailing) {
+
                         Button {
                             Task {
                                 await loadStations()
@@ -123,6 +130,40 @@ struct ContentView: View {
             }
             .tabItem {
                 Label("Stations", systemImage: "ev.plug")
+            }
+
+            // MARK: - Map Tab
+
+            NavigationStack {
+
+                Group {
+
+                    if isLoading && stations.isEmpty {
+
+                        ProgressView("Loading map data...")
+
+                    } else if stations.isEmpty {
+
+                        ContentUnavailableView(
+                            "No Charging Stations",
+                            systemImage: "map",
+                            description: Text(
+                                errorMessage ?? "Charging station locations will appear here."
+                            )
+                        )
+
+                    } else {
+
+                        ChargingStationsMapView(
+                            stations: stations
+                        )
+                    }
+                }
+                .navigationTitle("Charging Stations Map")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+            .tabItem {
+                Label("Map", systemImage: "map.fill")
             }
 
             // MARK: - Favorites Tab
@@ -156,15 +197,17 @@ struct ContentView: View {
             }
         }
 
-        // IMPORTANT:
-        // Make both managers available to child views.
+        // MARK: - Environment Objects
+
         .environmentObject(locationManager)
         .environmentObject(favoritesManager)
 
         // MARK: - Initial Loading
 
         .task {
+
             locationManager.requestPermission()
+
             await loadStations()
         }
     }
@@ -178,7 +221,9 @@ struct ContentView: View {
         HStack(spacing: 10) {
 
             NavigationLink {
+
                 StationDetailView(station: station)
+
             } label: {
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -213,7 +258,9 @@ struct ContentView: View {
             // Favorite Button
 
             Button {
+
                 favoritesManager.toggleFavorite(station)
+
             } label: {
 
                 Image(
@@ -250,8 +297,11 @@ struct ContentView: View {
         let distance = userLocation.distance(from: stationLocation)
 
         if distance < 1000 {
+
             return String(format: "%.0f m away", distance)
+
         } else {
+
             return String(format: "%.2f km away", distance / 1000)
         }
     }
@@ -265,11 +315,15 @@ struct ContentView: View {
         errorMessage = nil
 
         do {
+
             stations = try await apiService.fetchChargingStations()
+
         } catch {
+
             errorMessage = error.localizedDescription
         }
 
         isLoading = false
     }
 }
+
