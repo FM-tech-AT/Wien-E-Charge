@@ -3,25 +3,42 @@ import SwiftUI
 import MapKit
 import CoreLocation
 
+// MARK: - Charging Station Annotation
+
+final class ChargingStationAnnotation: NSObject, MKAnnotation {
+    let stationID: Int
+    let coordinate: CLLocationCoordinate2D
+    let title: String?
+    let subtitle: String?
+
+    init(station: ChargingFeature) {
+        self.stationID = station.id
+        self.coordinate = station.coordinate
+        self.title = station.address
+        self.subtitle = station.operatorName
+        super.init()
+    }
+}
+
+// MARK: - Map View
+
 struct ChargingStationsMapView: View {
 
     let stations: [ChargingFeature]
 
-    @State private var selectedStation: ChargingFeature?
+    @EnvironmentObject private var locationManager: LocationManager
 
     var body: some View {
-
         ZStack(alignment: .top) {
 
-            ClusteredChargingMap(
-                stations: stations,
-                selectedStation: $selectedStation
+            ChargingMapRepresentable(
+                stations: stations
             )
             .ignoresSafeArea(edges: .bottom)
 
-            Text("\(stations.count) Charging Stations")
+            Text("\(stations.count.formatted()) Charging Stations")
                 .font(.headline)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.vertical, 10)
                 .background(.regularMaterial)
                 .clipShape(Capsule())
@@ -29,23 +46,20 @@ struct ChargingStationsMapView: View {
         }
         .navigationTitle("Charging Stations Map")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $selectedStation) { station in
-            NavigationStack {
-                StationDetailView(station: station)
-            }
+        .task {
+            locationManager.requestPermission()
         }
     }
 }
 
-// MARK: - MapKit Clustering
+// MARK: - UIKit Map Representable
 
-private struct ClusteredChargingMap: UIViewRepresentable {
+struct ChargingMapRepresentable: UIViewRepresentable {
 
     let stations: [ChargingFeature]
-    @Binding var selectedStation: ChargingFeature?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(self)
+        Coordinator()
     }
 
     func makeUIView(context: Context) -> MKMapView {
@@ -53,199 +67,129 @@ private struct ClusteredChargingMap: UIViewRepresentable {
         let mapView = MKMapView()
 
         mapView.delegate = context.coordinator
+
+        // Show Apple's blue user-location dot
+        mapView.showsUserLocation = true
+
+        // Map configuration
         mapView.mapType = .standard
         mapView.showsCompass = true
         mapView.showsScale = true
+        mapView.pointOfInterestFilter = .includingAll
 
-        mapView.register(
-            MKMarkerAnnotationView.self,
-            forAnnotationViewWithReuseIdentifier: "Station"
+        // Initial region: Vienna
+        let vienna = CLLocationCoordinate2D(
+            latitude: 48.2082,
+            longitude: 16.3738
         )
 
-        mapView.register(
-            MKMarkerAnnotationView.self,
-            forAnnotationViewWithReuseIdentifier: "Cluster"
+        let region = MKCoordinateRegion(
+            center: vienna,
+            span: MKCoordinateSpan(
+                latitudeDelta: 0.35,
+                longitudeDelta: 0.35
+            )
         )
-
-        let region = initialRegion
 
         mapView.setRegion(region, animated: false)
 
-        mapView.addAnnotations(
-            stations.map { StationMapAnnotation(station: $0) }
-        )
+        // Add charging station annotations
+        let annotations = stations.map {
+            ChargingStationAnnotation(station: $0)
+        }
 
-        context.coordinator.stationIDs = Set(stations.map(\.id))
+        mapView.addAnnotations(annotations)
 
         return mapView
     }
 
     func updateUIView(_ mapView: MKMapView, context: Context) {
 
-        context.coordinator.parent = self
+        let existingAnnotations = mapView.annotations.compactMap {
+            $0 as? ChargingStationAnnotation
+        }
 
-        let newIDs = Set(stations.map(\.id))
+        let existingIDs = Set(existingAnnotations.map {
+            $0.stationID
+        })
 
-        guard newIDs != context.coordinator.stationIDs else {
+        let newIDs = Set(stations.map {
+            $0.id
+        })
+
+        // Update annotations only if station data changed
+        guard existingIDs != newIDs else {
             return
         }
 
-        let oldAnnotations = mapView.annotations.compactMap {
-            $0 as? StationMapAnnotation
-        }
-
-        mapView.removeAnnotations(oldAnnotations)
+        mapView.removeAnnotations(existingAnnotations)
 
         let newAnnotations = stations.map {
-            StationMapAnnotation(station: $0)
+            ChargingStationAnnotation(station: $0)
         }
 
         mapView.addAnnotations(newAnnotations)
-
-        context.coordinator.stationIDs = newIDs
-    }
-
-    // MARK: - Initial Region
-
-    private var initialRegion: MKCoordinateRegion {
-
-        guard !stations.isEmpty else {
-            return MKCoordinateRegion(
-                center: CLLocationCoordinate2D(
-                    latitude: 48.2082,
-                    longitude: 16.3738
-                ),
-                span: MKCoordinateSpan(
-                    latitudeDelta: 0.5,
-                    longitudeDelta: 0.5
-                )
-            )
-        }
-
-        let latitudes = stations.map { $0.coordinate.latitude }
-        let longitudes = stations.map { $0.coordinate.longitude }
-
-        let minLatitude = latitudes.min() ?? 48.2082
-        let maxLatitude = latitudes.max() ?? 48.2082
-        let minLongitude = longitudes.min() ?? 16.3738
-        let maxLongitude = longitudes.max() ?? 16.3738
-
-        let center = CLLocationCoordinate2D(
-            latitude: (minLatitude + maxLatitude) / 2,
-            longitude: (minLongitude + maxLongitude) / 2
-        )
-
-        return MKCoordinateRegion(
-            center: center,
-            span: MKCoordinateSpan(
-                latitudeDelta: max((maxLatitude - minLatitude) * 1.2, 0.1),
-                longitudeDelta: max((maxLongitude - minLongitude) * 1.2, 0.1)
-            )
-        )
     }
 
     // MARK: - Coordinator
 
     final class Coordinator: NSObject, MKMapViewDelegate {
 
-        var parent: ClusteredChargingMap
-        var stationIDs: Set<Int> = []
-
-        init(_ parent: ClusteredChargingMap) {
-            self.parent = parent
-        }
-
         func mapView(
             _ mapView: MKMapView,
             viewFor annotation: MKAnnotation
         ) -> MKAnnotationView? {
 
+            // Keep Apple's default blue user-location marker
             if annotation is MKUserLocation {
                 return nil
             }
 
-            if let cluster = annotation as? MKClusterAnnotation {
+            // Cluster annotation
+            if annotation is MKClusterAnnotation {
+
+                let identifier = "ChargingCluster"
 
                 let view = mapView.dequeueReusableAnnotationView(
-                    withIdentifier: "Cluster",
-                    for: annotation
-                ) as! MKMarkerAnnotationView
+                    withIdentifier: identifier
+                ) as? MKMarkerAnnotationView
+                    ?? MKMarkerAnnotationView(
+                        annotation: annotation,
+                        reuseIdentifier: identifier
+                    )
 
+                view.annotation = annotation
                 view.markerTintColor = .systemGreen
-                view.glyphText = "\(cluster.memberAnnotations.count)"
-                view.glyphImage = nil
+                view.glyphText = "\( (annotation as! MKClusterAnnotation).memberAnnotations.count )"
                 view.displayPriority = .required
-                view.canShowCallout = false
 
                 return view
             }
 
-            guard annotation is StationMapAnnotation else {
+            // Individual charging station
+            guard annotation is ChargingStationAnnotation else {
                 return nil
             }
 
-            let view = mapView.dequeueReusableAnnotationView(
-                withIdentifier: "Station",
-                for: annotation
-            ) as! MKMarkerAnnotationView
+            let identifier = "ChargingStation"
 
+            let view = mapView.dequeueReusableAnnotationView(
+                withIdentifier: identifier
+            ) as? MKMarkerAnnotationView
+                ?? MKMarkerAnnotationView(
+                    annotation: annotation,
+                    reuseIdentifier: identifier
+                )
+
+            view.annotation = annotation
             view.markerTintColor = .systemGreen
             view.glyphImage = UIImage(systemName: "bolt.fill")
+            view.canShowCallout = true
             view.clusteringIdentifier = "chargingStations"
-            view.displayPriority = .defaultLow
-            view.canShowCallout = false
+            view.displayPriority = .defaultHigh
 
             return view
         }
-
-        func mapView(
-            _ mapView: MKMapView,
-            didSelect view: MKAnnotationView
-        ) {
-
-            if let cluster = view.annotation as? MKClusterAnnotation {
-
-                let currentSpan = mapView.region.span
-
-                let zoomedSpan = MKCoordinateSpan(
-                    latitudeDelta: max(currentSpan.latitudeDelta / 2, 0.005),
-                    longitudeDelta: max(currentSpan.longitudeDelta / 2, 0.005)
-                )
-
-                let region = MKCoordinateRegion(
-                    center: cluster.coordinate,
-                    span: zoomedSpan
-                )
-
-                mapView.setRegion(region, animated: true)
-
-                return
-            }
-
-            if let stationAnnotation = view.annotation as? StationMapAnnotation {
-                parent.selectedStation = stationAnnotation.station
-            }
-        }
-    }
-}
-
-// MARK: - Station Annotation
-
-private final class StationMapAnnotation: NSObject, MKAnnotation {
-
-    let station: ChargingFeature
-
-    var coordinate: CLLocationCoordinate2D {
-        station.coordinate
-    }
-
-    var title: String? {
-        station.address
-    }
-
-    init(station: ChargingFeature) {
-        self.station = station
-        super.init()
     }
 }
 

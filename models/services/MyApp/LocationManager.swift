@@ -6,29 +6,20 @@ import Combine
 @MainActor
 final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
 
-    // MARK: - Location Manager
-
     private let locationManager = CLLocationManager()
-
-    // MARK: - Published Properties
 
     @Published var userLocation: CLLocation?
     @Published var authorizationStatus: CLAuthorizationStatus
     @Published var locationError: String?
 
-    // MARK: - Initializer
-
     override init() {
         authorizationStatus = locationManager.authorizationStatus
-
         super.init()
 
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
         locationManager.distanceFilter = 10
     }
-
-    // MARK: - Request Permission
 
     func requestPermission() {
         switch locationManager.authorizationStatus {
@@ -40,45 +31,45 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
             startUpdatingLocation()
 
         case .denied:
-            locationError = "Location permission denied. Enable it in Settings."
+            locationError = "Location permission denied."
 
         case .restricted:
             locationError = "Location access is restricted."
 
         @unknown default:
-            locationError = "Unknown location authorization status."
+            locationError = "Unknown authorization status."
         }
     }
-
-    // MARK: - Start Location Updates
 
     func startUpdatingLocation() {
         guard authorizationStatus == .authorizedWhenInUse ||
               authorizationStatus == .authorizedAlways else {
+            print("Location permission is not available.")
             return
         }
 
         locationError = nil
-        locationManager.startUpdatingLocation()
-    }
 
-    // MARK: - Stop Location Updates
+        locationManager.requestLocation()
+        locationManager.startUpdatingLocation()
+
+        print("Location updates started.")
+    }
 
     func stopUpdatingLocation() {
         locationManager.stopUpdatingLocation()
     }
-
-    // MARK: - Authorization Changed
 
     func locationManagerDidChangeAuthorization(
         _ manager: CLLocationManager
     ) {
         authorizationStatus = manager.authorizationStatus
 
+        print("Authorization status: \(authorizationStatus.rawValue)")
+
         switch authorizationStatus {
 
         case .authorizedWhenInUse, .authorizedAlways:
-            locationError = nil
             startUpdatingLocation()
 
         case .denied:
@@ -97,8 +88,6 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         }
     }
 
-    // MARK: - Location Updated
-
     func locationManager(
         _ manager: CLLocationManager,
         didUpdateLocations locations: [CLLocation]
@@ -109,9 +98,10 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
 
         userLocation = latestLocation
         locationError = nil
-    }
 
-    // MARK: - Location Error
+        print("Latitude: \(latestLocation.coordinate.latitude)")
+        print("Longitude: \(latestLocation.coordinate.longitude)")
+    }
 
     func locationManager(
         _ manager: CLLocationManager,

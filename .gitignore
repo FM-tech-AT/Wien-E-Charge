@@ -1,0 +1,9 @@
+
+# Xcode user-specific files
+**/xcuserdata/
+**/*.xcuserstate
+
+# Archives and temporary ZIP files
+Archiv/
+Archiv\ 2/
+Archiv.zip
